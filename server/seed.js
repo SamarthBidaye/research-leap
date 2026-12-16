@@ -1,13 +1,13 @@
 require("dotenv").config();
 const mongoose = require("mongoose");
 const { Source, Report } = require("./models");
+const { connectDatabase } = require("./database/db");
 
 const BASE_LAT = 15.8497;
 const BASE_LNG = 74.4977;
 
 async function seed() {
-  const mongoUri = process.env.MONGO_URI || "mongodb://127.0.0.1:27017/jalsuraksha";
-  await mongoose.connect(mongoUri);
+  await connectDatabase();
   await Report.deleteMany({});
   await Source.deleteMany({});
 
