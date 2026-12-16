@@ -1,0 +1,5 @@
+node_modules/
+dist/
+server/.env
+server/.mongo-data/
+server/.mongo-binaries/
