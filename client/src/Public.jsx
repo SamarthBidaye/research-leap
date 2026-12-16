@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
+import Verdict from "./components/Verdict";
 
 const DEFAULT_POS = { lat: 15.8497, lng: 74.4977 };
 
@@ -165,7 +167,12 @@ export default function Public({ t, lang }) {
 
   return (
     <div>
-      <h2>{t.nearYou}</h2>
+      <div className="public-header">
+        <h2>{t.nearYou}</h2>
+        <Link to="/ar" className="ar-link-btn">
+          {t.arNav}
+        </Link>
+      </div>
 
       <div className="map-box">
         <MapContainer
@@ -211,42 +218,14 @@ export default function Public({ t, lang }) {
         })}
       </ul>
 
-      {selected && verdict && (
-        <div className={"verdict-box verdict-" + selected.shownColor}>
-          <h3>{selected.name}</h3>
-          <div className="verdict-label">{verdict.label}</div>
-          <p>{verdict.advice}</p>
-          <p>
-            {t.lastTested}:{" "}
-            {selected.lastTestedAt
-              ? new Date(selected.lastTestedAt).toLocaleDateString()
-              : t.neverTested}
-          </p>
-
-          <button type="button" onClick={handleSpeak}>
-            {t.listen}
-          </button>
-
-          <div className="report-section">
-            <div>{t.reportProblem}:</div>
-            <div className="btn-row">
-              <button type="button" onClick={function () { handleReport("smell"); }}>
-                {t.issues.smell}
-              </button>
-              <button type="button" onClick={function () { handleReport("color"); }}>
-                {t.issues.color}
-              </button>
-              <button type="button" onClick={function () { handleReport("illness"); }}>
-                {t.issues.illness}
-              </button>
-              <button type="button" onClick={function () { handleReport("other"); }}>
-                {t.issues.other}
-              </button>
-            </div>
-          </div>
-          {statusMsg && <p className="status-msg">{statusMsg}</p>}
-        </div>
-      )}
+      <Verdict
+        source={selected}
+        t={t}
+        lang={lang}
+        compact={false}
+        onReport={handleReport}
+        statusMsg={statusMsg}
+      />
     </div>
   );
 }

@@ -97,7 +97,10 @@ router.post("/sources", requireWorkerAuth, async function (req, res) {
       lat: lat,
       lng: lng,
       color: "grey",
-      reasons: []
+      reasons: [],
+      visualSignatures: Array.isArray(req.body.visualSignatures)
+        ? req.body.visualSignatures.slice(0, 5)
+        : []
     });
     return res.status(201).json(buildSourcePayload(created, 0));
   } catch (err) {
@@ -139,6 +142,23 @@ router.put("/sources/:id/test", requireWorkerAuth, async function (req, res) {
     return res.json({ color: scored.color, reasons: scored.reasons });
   } catch (err) {
     return res.status(400).json({ message: "Failed to save test" });
+  }
+});
+
+router.put("/sources/:id/photos", requireWorkerAuth, async function (req, res) {
+  try {
+    const sourceDoc = await Source.findById(req.params.id);
+    if (!sourceDoc) {
+      return res.status(404).json({ message: "Source not found" });
+    }
+    if (!Array.isArray(req.body.visualSignatures)) {
+      return res.status(400).json({ message: "visualSignatures array is required" });
+    }
+    sourceDoc.visualSignatures = req.body.visualSignatures.slice(0, 5);
+    await sourceDoc.save();
+    return res.json({ ok: true, count: sourceDoc.visualSignatures.length });
+  } catch (err) {
+    return res.status(400).json({ message: "Failed to save photos" });
   }
 });
 

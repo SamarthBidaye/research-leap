@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from "react";
+import { extractSignatureFromFile, extractSignatureFromVideo } from "./visualMatch";
+
+const MAX_ANGLE_PHOTOS = 5;
 
 const STORAGE_KEY = "jalsuraksha_worker";
 
@@ -83,6 +86,9 @@ export default function Worker({ t }) {
   const [village, setVillage] = useState("");
   const [tds, setTds] = useState("");
   const [ph, setPh] = useState("");
+  const [visualSignatures, setVisualSignatures] = useState([]);
+  const [photoThumbs, setPhotoThumbs] = useState([]);
+  const [cameraStream, setCameraStream] = useState(null);
   const [answers, setAnswers] = useState({
     toilet: false,
     cracked: false,
@@ -197,6 +203,93 @@ export default function Worker({ t }) {
     );
   }
 
+  useEffect(
+    function () {
+      const videoEl = document.getElementById("worker-cam-video");
+      if (videoEl && cameraStream) {
+        videoEl.srcObject = cameraStream;
+      }
+      return function () {
+        if (cameraStream) {
+          const tracks = cameraStream.getTracks();
+          for (let i = 0; i < tracks.length; i++) {
+            tracks[i].stop();
+          }
+        }
+      };
+    },
+    [cameraStream]
+  );
+
+  async function handleOpenCamera() {
+    setResultMsg("");
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setResultMsg("Camera is not supported in this browser.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" }
+      });
+      setCameraStream(stream);
+    } catch (err) {
+      setResultMsg("Could not open camera. Please allow camera access.");
+    }
+  }
+
+  function handleCloseCamera() {
+    setCameraStream(null);
+  }
+
+  function handleCaptureAngle() {
+    if (visualSignatures.length >= MAX_ANGLE_PHOTOS) {
+      return;
+    }
+    const videoEl = document.getElementById("worker-cam-video");
+    const sig = extractSignatureFromVideo(videoEl);
+    if (!sig) {
+      return;
+    }
+    const thumbCanvas = document.createElement("canvas");
+    thumbCanvas.width = 96;
+    thumbCanvas.height = 96;
+    thumbCanvas.getContext("2d").drawImage(videoEl, 0, 0, 96, 96);
+    const thumbUrl = thumbCanvas.toDataURL("image/jpeg", 0.6);
+
+    setVisualSignatures(visualSignatures.concat([sig]));
+    setPhotoThumbs(photoThumbs.concat([thumbUrl]));
+  }
+
+  async function handlePhotoSelect(e) {
+    const files = Array.from(e.target.files || []).slice(0, MAX_ANGLE_PHOTOS);
+    if (files.length === 0) {
+      return;
+    }
+    try {
+      const nextSignatures = visualSignatures.slice();
+      const nextThumbs = photoThumbs.slice();
+      for (let i = 0; i < files.length; i++) {
+        if (nextSignatures.length >= MAX_ANGLE_PHOTOS) {
+          break;
+        }
+        const sig = await extractSignatureFromFile(files[i]);
+        if (sig) {
+          nextSignatures.push(sig);
+          nextThumbs.push(URL.createObjectURL(files[i]));
+        }
+      }
+      setVisualSignatures(nextSignatures);
+      setPhotoThumbs(nextThumbs);
+    } catch (err) {
+      setResultMsg("Could not process selected photo.");
+    }
+  }
+
+  function handleClearPhotos() {
+    setVisualSignatures([]);
+    setPhotoThumbs([]);
+  }
+
   function toggleAnswer(key) {
     setAnswers({
       toilet: key === "toilet" ? !answers.toilet : answers.toilet,
@@ -227,7 +320,8 @@ export default function Worker({ t }) {
             type: type,
             village: village,
             lat: Number(lat),
-            lng: Number(lng)
+            lng: Number(lng),
+            visualSignatures: visualSignatures
           })
         });
         const created = await createRes.json();
@@ -243,6 +337,15 @@ export default function Worker({ t }) {
         targetId = created._id;
         setName("");
         setVillage("");
+      } else if (visualSignatures.length > 0) {
+        await fetch("/api/sources/" + targetId + "/photos", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + session.token
+          },
+          body: JSON.stringify({ visualSignatures: visualSignatures })
+        });
       }
 
       const testRes = await fetch("/api/sources/" + targetId + "/test", {
@@ -268,6 +371,9 @@ export default function Worker({ t }) {
         return;
       }
 
+      setVisualSignatures([]);
+      setPhotoThumbs([]);
+      setCameraStream(null);
       setResultMsg(t.savedResult + ": " + String(tested.color).toUpperCase());
       await fetchSources();
     } catch (err) {
@@ -560,6 +666,65 @@ export default function Worker({ t }) {
           onChange={function (e) { setPh(e.target.value); }}
           required
         />
+
+        <label>{t.photosLabel}</label>
+        <div className="btn-row">
+          {!cameraStream ? (
+            <button type="button" onClick={handleOpenCamera}>
+              {t.openCamera}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={handleCaptureAngle}
+                disabled={visualSignatures.length >= MAX_ANGLE_PHOTOS}
+              >
+                {t.captureAngle} ({visualSignatures.length}/{MAX_ANGLE_PHOTOS})
+              </button>
+              <button type="button" className="tab-btn" onClick={handleCloseCamera}>
+                {t.closeCamera}
+              </button>
+            </>
+          )}
+          {visualSignatures.length > 0 && (
+            <button type="button" className="tab-btn" onClick={handleClearPhotos}>
+              {t.clearPhotos}
+            </button>
+          )}
+        </div>
+
+        {cameraStream && (
+          <div className="worker-cam-box">
+            <video id="worker-cam-video" className="worker-cam-video" autoPlay playsInline muted />
+          </div>
+        )}
+
+        <input
+          type="file"
+          accept="image/*"
+          multiple
+          onChange={handlePhotoSelect}
+          style={{ marginTop: "8px" }}
+        />
+
+        {photoThumbs.length > 0 && (
+          <div className="photo-thumbs">
+            {photoThumbs.map(function (src, index) {
+              return (
+                <div key={index} className="photo-thumb-item">
+                  <img src={src} alt={"Angle " + (index + 1)} />
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {visualSignatures.length > 0 && (
+          <p className="status-msg">
+            {visualSignatures.length} {t.photosReady}
+          </p>
+        )}
 
         <div className="checks-box">
           {Object.keys(t.questions).map(function (key) {

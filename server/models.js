@@ -17,6 +17,7 @@ const sourceSchema = new mongoose.Schema({
   },
   color: { type: String, default: "grey" },
   reasons: { type: [String], default: [] },
+  visualSignatures: { type: [[Number]], default: [] },
   lastTestedAt: { type: Date, default: null }
 });
 
